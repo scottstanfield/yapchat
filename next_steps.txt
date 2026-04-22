@@ -1,0 +1,107 @@
+Chat app — build progress & roadmap
+====================================
+
+Done
+----
+
+Step 1 — auth module + routes (verified)
+  Files:
+    api/src/auth/password.ts          argon2id hash/verify/needsRehash
+    api/src/auth/tokens.ts            HS256 access JWT (jose) + opaque
+                                      refresh in Redis with family-based
+                                      theft detection, logout-all
+    api/src/auth/cookies.ts           httpOnly+Secure cookie helpers
+    api/src/lib/problem.ts            RFC 9457 problem+json helper
+    api/src/middleware/requestContext.ts
+                                      requestId / ip / user-agent on ctx
+    api/src/routes/auth.ts            POST register / login / refresh / logout
+                                      + per-IP + per-identifier rate limit
+                                      + constant-time on unknown user
+                                      + login_events row on every attempt
+    api/src/server.ts                 telemetry first, global problem+json
+                                      error handler, graceful shutdown
+    package.json                      added pino-pretty as a dev dep
+  Verified:
+    POST /register alice              -> 201 + both cookies
+    POST /login alice                 -> 200 + both cookies
+    POST /login wrong password        -> 401 problem+json, failure row logged
+    POST /refresh                     -> 200, access+refresh rotated
+    replay prior refresh              -> 401 + cookies cleared
+    POST /logout                      -> 200 + cookies cleared
+    login_events                      -> 3 rows with user_id resolved
+
+Step 2 — authenticate middleware + /me (verified)
+  Files:
+    api/src/middleware/authenticate.ts  reads access cookie, verifies JWT,
+                                        sets userId on ctx, 401 otherwise
+    api/src/routes/users.ts             GET /me (authenticated)
+    api/src/server.ts                   mounts /api/users
+  Verified:
+    GET /me no cookie                 -> 401 Missing access token
+    GET /me valid cookie              -> 200 with alice's row, last_login_at
+    GET /me tampered cookie           -> 401 Invalid or expired access token
+
+
+Left to do
+----------
+
+Step 3a — authorize + audit middleware + chat creation
+  Files to write:
+    api/src/middleware/authorize.ts   authorizeChat() factory — reads :id
+                                      from params, selects 1 from chat_members
+                                      for (user, chat); 403 on miss.
+                                      Cache the lookup on c.set for the
+                                      request lifetime only.
+    api/src/middleware/audit.ts       audit(action, resourceType,
+                                      resourceId, prev?, next?) — writes
+                                      audit_log with actor_id, ip, ua,
+                                      and the active OTel trace_id.
+                                      Called from handlers post-success.
+    api/src/routes/chats.ts (partial) POST / (direct or group; direct
+                                      dedups via direct_chat_pairs with
+                                      canonical ordering), GET / (list
+                                      current user's chats).
+  Verify:
+    - create a direct chat alice<->bob             -> 201, audit_log row
+    - repeat same request                          -> 200/existing, same chat_id
+    - GET /chats as alice                          -> shows the chat
+    - GET /chats/:id as non-member carol           -> 403 via authorizeChat
+    - audit_log joined on trace_id in Jaeger       -> visible
+
+Step 3b — chat read/update/delete + members
+  Files to write:
+    api/src/routes/chats.ts (complete)
+      GET    /:id                 details (authorizeChat)
+      PATCH  /:id                 rename group, owner-only (check role)
+      DELETE /:id                 soft delete? or hard? — decide: hard for
+                                  now, rely on cascade; revisit if UX
+                                  needs "archived" state.
+      GET    /:id/members         list
+      POST   /:id/members         add (owner-only)
+      DELETE /:id/members/:uid    remove (owner or self-leave)
+  Verify:
+    - owner can rename, member cannot           -> 200 vs 403
+    - member self-leaves, then 403 on /:id      -> membership revoked
+    - every mutation writes an audit_log row    -> counts go up
+
+After step 3 — step 4+ (per CLAUDE.md build order)
+  4. messages routes with idempotency
+  5. SSE events (GET /api/events, Redis pub/sub fan-out)
+  6. frontend (web/index.html + web/app.js)
+  7. Jaeger verification of full middleware span nesting
+
+
+Notes / pending polish
+----------------------
+  - `ip` is null in login_events when curling :3000 directly — expected,
+    since Caddy isn't in the loop. Re-test via https://chat.localhost once
+    you wire the Caddy path in.
+  - .mise.toml dev task still runs `pnpm dev`; you've switched to bun but
+    `package.json` dev script is plain `node --import tsx/esm --watch`,
+    so pnpm just acts as a passthrough. Swap to `bun run dev` when
+    convenient.
+  - refresh theft-detection currently identifies replay via "family still
+    alive but jti gone" — check rotateRefreshToken() returns
+    { ok:false, reason:'replay' } only when the family key is dead.
+    Consider storing family_id inside the token string too so we can nuke
+    the right family on replay without guessing.

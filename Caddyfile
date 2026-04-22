@@ -1,0 +1,26 @@
+# Run with: caddy run --config Caddyfile
+# Caddy automatically trusts localhost TLS on install; visit https://chat.localhost
+
+chat.localhost {
+	# SSE stream for incoming messages - flush_interval -1 disables buffering
+	handle /api/events* {
+		reverse_proxy localhost:3000 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	# Regular API
+	handle /api/* {
+		reverse_proxy localhost:3000
+	}
+
+	# Static web UI
+	handle {
+		root * ./web
+		file_server
+		try_files {path} /index.html
+	}
+}

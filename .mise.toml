@@ -1,0 +1,36 @@
+[tools]
+node = "22"
+pnpm = "latest"
+
+[env]
+DATABASE_URL = "postgres://chat:dev@localhost:5432/chat"
+REDIS_URL = "redis://localhost:6379"
+JWT_SECRET = "dev-only-change-me-in-prod-please-32bytes-minimum"
+OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318"
+OTEL_SERVICE_NAME = "chat-api"
+PORT = "3000"
+NODE_ENV = "development"
+
+[tasks.up]
+description = "Start infra (postgres, redis, jaeger)"
+run = "docker compose up -d"
+
+[tasks.down]
+description = "Stop infra"
+run = "docker compose down"
+
+[tasks.nuke]
+description = "Stop infra and wipe volumes"
+run = "docker compose down -v"
+
+[tasks.migrate]
+description = "Run SQL migrations"
+run = "cd api && pnpm migrate"
+
+[tasks.dev]
+description = "Run the API in watch mode"
+run = "cd api && pnpm dev"
+
+[tasks.logs]
+description = "Tail postgres logs"
+run = "docker compose logs -f postgres"
