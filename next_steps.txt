@@ -91,6 +91,22 @@ After step 3 — step 4+ (per CLAUDE.md build order)
   7. Jaeger verification of full middleware span nesting
 
 
+Install
+-------
+
+git clone
+cd yapchat
+brew install docker docker-compose
+colima start
+mise install
+cd api
+bun install
+mise run up
+mise run migrate
+mise run dev
+./run-curl-tests.sh
+
+
 Notes / pending polish
 ----------------------
   - `ip` is null in login_events when curling :3000 directly — expected,

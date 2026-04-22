@@ -1,6 +1,7 @@
 [tools]
 node = "22"
 pnpm = "latest"
+colima = "latest"
 
 [env]
 DATABASE_URL = "postgres://chat:dev@localhost:5432/chat"
@@ -13,7 +14,7 @@ NODE_ENV = "development"
 
 [tasks.up]
 description = "Start infra (postgres, redis, jaeger)"
-run = "docker compose up -d"
+run = "docker-compose up -d"
 
 [tasks.down]
 description = "Stop infra"
